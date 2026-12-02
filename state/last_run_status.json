@@ -1,0 +1,15 @@
+{
+  "updated_at": "2026-12-02T16:06:00+01:00",
+  "ok": true,
+  "mode": "manual_seed",
+  "headline": "Seed nach Workflow-Fix \u00b7 Bias +0.04% \u00b7 noch kein Session-Trade",
+  "bias_pct": 0.0358,
+  "bias_details": {
+    "ES=F": 0.2394,
+    "NQ=F": -0.1678
+  },
+  "actions": ["SEED"],
+  "cash": 10000.0,
+  "external_profit": 0.0,
+  "positions": []
+}
