@@ -2,24 +2,26 @@ name: Session Bias Daily
 
 on:
   schedule:
-    # 15:15 CET ≈ 14:15 UTC (Winter); Sommer 13:15 UTC – grob 14:15 UTC
     - cron: "15 14 * * 1-5"
-    # Manage Nachmittag
     - cron: "0 16,18,20 * * 1-5"
-    # Force close ~21:55 CET ≈ 20:55 UTC
     - cron: "55 20 * * 1-5"
   workflow_dispatch:
     inputs:
       mode:
         description: "signal | manage | close | auto"
         required: false
-        default: "auto"
+        default: "signal"
+
+permissions:
+  contents: write
 
 jobs:
   run:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -28,7 +30,6 @@ jobs:
         run: |
           MODE="${{ github.event.inputs.mode }}"
           if [ -z "$MODE" ]; then MODE=auto; fi
-          # Schedule heuristisch
           H=$(date -u +%H)
           if [ "${{ github.event_name }}" = "schedule" ]; then
             if [ "$H" = "14" ]; then MODE=signal
@@ -36,11 +37,17 @@ jobs:
             else MODE=manage
             fi
           fi
+          echo "MODE=$MODE"
           python session_engine.py "$MODE"
+          ls -la state/ || true
       - name: Commit state
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add state/ || true
-          git diff --staged --quiet || git commit -m "Session state [skip ci]"
-          git push || true
+          git add -A state/
+          if git diff --staged --quiet; then
+            echo "No state changes"
+          else
+            git commit -m "Session state update [skip ci]"
+            git push
+          fi
