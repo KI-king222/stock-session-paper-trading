@@ -7,5 +7,12 @@
   "positions": {},
   "trades": [],
   "session_date": null,
-  "last_bias": null
+  "last_bias": {
+    "pct": 0.0358,
+    "details": {
+      "ES=F": 0.2394,
+      "NQ=F": -0.1678
+    },
+    "at": "2026-12-02T16:06:00+01:00"
+  }
 }
