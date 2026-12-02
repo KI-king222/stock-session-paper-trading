@@ -1,0 +1,24 @@
+{
+  "version": "4.0-session-bias",
+  "starting_cash": 10000.0,
+  "fee_per_trade": 1.0,
+  "base_currency": "EUR",
+  "market": "US",
+  "timezone": "Europe/Berlin",
+  "signal_window_cet": {
+    "start": "15:10",
+    "end": "15:25"
+  },
+  "us_open_cet": "15:30",
+  "force_close_cet": "21:55",
+  "futures": ["ES=F", "NQ=F"],
+  "long_threshold_pct": 0.15,
+  "flat_band_pct": 0.15,
+  "universe": ["SPY", "QQQ"],
+  "max_positions": 2,
+  "cash_deploy_pct": 0.40,
+  "take_profit_pct": 1.2,
+  "stop_loss_pct": 1.0,
+  "allow_short": false,
+  "lohn_on_take_profit": true
+}
