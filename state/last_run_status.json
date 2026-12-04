@@ -1,12 +1,12 @@
 {
-  "updated_at": "2026-12-04T09:35:40+01:00",
+  "updated_at": "2026-12-04T10:23:57+01:00",
   "ok": true,
   "mode": "manage",
-  "headline": "Außerhalb Fenster · Bias -1.68% · Positionen: []",
-  "bias_pct": -1.6772,
+  "headline": "Außerhalb Fenster · Bias -1.57% · Positionen: []",
+  "bias_pct": -1.5735,
   "bias_details": {
-    "ES=F": -1.099,
-    "NQ=F": -2.2553
+    "ES=F": -0.9912,
+    "NQ=F": -2.1559
   },
   "actions": [],
   "cash": 10000.0,
