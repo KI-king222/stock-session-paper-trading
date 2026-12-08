@@ -1,16 +1,14 @@
 {
-  "updated_at": "2026-12-07T15:25:41+01:00",
+  "updated_at": "2026-12-08T04:31:50+01:00",
   "ok": true,
-  "mode": "signal",
-  "headline": "Kein Long · Bias -0.81% (Schwelle +0.15%) · Cash",
-  "bias_pct": -0.8115,
+  "mode": "manage",
+  "headline": "Außerhalb Fenster · Bias -1.05% · Positionen: []",
+  "bias_pct": -1.0531,
   "bias_details": {
-    "ES=F": -0.4723,
-    "NQ=F": -1.1508
+    "ES=F": -0.883,
+    "NQ=F": -1.2232
   },
-  "actions": [
-    "CASH"
-  ],
+  "actions": [],
   "cash": 10000.0,
   "external_profit": 0.0,
   "positions": []
