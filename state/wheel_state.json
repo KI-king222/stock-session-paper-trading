@@ -1,0 +1,10 @@
+{
+  "starting_cash": 10000.0,
+  "cash": 10000.0,
+  "external_profit": 0.0,
+  "reserved": 0.0,
+  "wheels": {},
+  "trades": [],
+  "last_run": null,
+  "last_lohn_month": null
+}

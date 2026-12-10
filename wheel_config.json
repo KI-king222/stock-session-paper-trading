@@ -1,0 +1,19 @@
+{
+  "version": "5.0-wheel-light",
+  "starting_cash": 10000.0,
+  "base_currency": "EUR",
+  "fee_per_contract": 1.0,
+  "universe": ["SPY", "QQQ"],
+  "max_wheels": 2,
+  "dte_days": 30,
+  "put_otm_pct": 0.04,
+  "call_otm_pct": 0.03,
+  "premium_hv_mult": 0.22,
+  "min_premium_pct": 0.008,
+  "max_premium_pct": 0.035,
+  "capital_per_wheel_pct": 0.45,
+  "close_premium_pct_target": 0.50,
+  "lohn_fraction_of_premium": 0.50,
+  "monthly_lohn_withdraw": true,
+  "notes": "Paper only. Premium = clamp(HV20*mult*sqrt(DTE/365), min, max) * strike. Kein echtes Options-API."
+}
