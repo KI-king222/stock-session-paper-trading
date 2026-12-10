@@ -1,4 +1,4 @@
-"""Version 4 – US Session-Bias Engine (eine Dose pro Tag)."""
+"""Version 4.1 – Session-Bias mit Trader-Regeln (Raschke / Crabel / Minervini)."""
 from __future__ import annotations
 
 import json
@@ -40,7 +40,6 @@ def now_berlin() -> datetime:
 
 
 def in_window(cfg: dict, kind: str) -> bool:
-    """kind: signal | force_close – grobe CET-Uhrzeit-Prüfung."""
     n = now_berlin()
     hhmm = n.strftime("%H:%M")
     if kind == "signal":
@@ -52,17 +51,12 @@ def in_window(cfg: dict, kind: str) -> bool:
 
 
 def futures_bias_pct(tickers: List[str]) -> Tuple[float, Dict[str, float]]:
-    """
-    Mittlere %-Veränderung der Futures vs. Vortag-Close.
-    Positiv = Long-Bias, negativ = eher Cash.
-    """
     details: Dict[str, float] = {}
     vals: List[float] = []
     for t in tickers:
         try:
             h = yf.Ticker(t).history(period="5d", interval="1d", auto_adjust=True)
             if h is None or len(h) < 2:
-                # Intraday-Fallback
                 h = yf.Ticker(t).history(period="2d", interval="15m", auto_adjust=True)
             if h is None or h.empty:
                 continue
@@ -82,8 +76,57 @@ def futures_bias_pct(tickers: List[str]) -> Tuple[float, Dict[str, float]]:
     return sum(vals) / len(vals), details
 
 
+def spy_gap_pct() -> Optional[float]:
+    """Overnight-Gap SPY in % (Open vs prior Close) – Proxy pre-open."""
+    try:
+        h = yf.Ticker("SPY").history(period="5d", interval="1d", auto_adjust=True)
+        if h is None or len(h) < 2:
+            return None
+        prev_c = float(h["Close"].iloc[-2])
+        # Vor Open: letzter Close vs davor als Näherung; nach Open: heutiges Open
+        o = float(h["Open"].iloc[-1])
+        if prev_c <= 0:
+            return None
+        return (o / prev_c - 1.0) * 100.0
+    except Exception as e:
+        print(f"gap: {e}")
+        return None
+
+
+def market_above_sma200() -> Tuple[bool, Optional[float], Optional[float]]:
+    """Minervini-Filter: SPY über 200-Tage-SMA."""
+    try:
+        h = yf.Ticker("SPY").history(period="1y", interval="1d", auto_adjust=True)
+        if h is None or len(h) < 200:
+            return True, None, None  # bei Datenmangel nicht blocken
+        closes = h["Close"].dropna()
+        sma = float(closes.tail(200).mean())
+        last = float(closes.iloc[-1])
+        return last >= sma, last, sma
+    except Exception as e:
+        print(f"sma200: {e}")
+        return True, None, None
+
+
+def is_nr7() -> bool:
+    """Crabel: Vortag engste Range der letzten 7 Tage → Expansion wahrscheinlicher."""
+    try:
+        h = yf.Ticker("SPY").history(period="15d", interval="1d", auto_adjust=True)
+        if h is None or len(h) < 8:
+            return False
+        rng = (h["High"] - h["Low"]).dropna()
+        if len(rng) < 8:
+            return False
+        # Vortag = vorletzter kompletter Tag
+        prior = float(rng.iloc[-2])
+        window = rng.iloc[-8:-1]
+        return prior <= float(window.min()) + 1e-9
+    except Exception as e:
+        print(f"nr7: {e}")
+        return False
+
+
 def eur_price(ticker: str) -> Optional[float]:
-    """US-ETF/Aktie → EUR (über EURUSD)."""
     try:
         t = yf.Ticker(ticker)
         raw = None
@@ -127,14 +170,21 @@ def default_portfolio(cfg: dict) -> dict:
     }
 
 
+def lock_profit(pf: dict, pnl: float, cfg: dict) -> float:
+    """Teil-Lohn: nur fraction des Gewinns sperren."""
+    if pnl <= 0:
+        return 0.0
+    if not cfg.get("lohn_on_take_profit", True):
+        return 0.0
+    frac = float(cfg.get("lohn_fraction", 1.0))
+    frac = max(0.0, min(1.0, frac))
+    locked = pnl * frac
+    pf["cash"] = float(pf["cash"]) - locked
+    pf["external_profit"] = float(pf.get("external_profit") or 0) + locked
+    return locked
+
+
 def run(mode: str = "auto") -> dict:
-    """
-    mode:
-      signal – Einstieg wenn Fenster + Bias long
-      manage – TP/SL auf offenen Positionen
-      close  – Force-Close Session
-      auto   – je nach Uhrzeit das Richtige
-    """
     cfg = load_json(CFG_PATH, {}) or {}
     pf = load_json(PORTFOLIO) or default_portfolio(cfg)
     status: Dict[str, Any] = {
@@ -145,31 +195,60 @@ def run(mode: str = "auto") -> dict:
         "bias_pct": None,
         "bias_details": {},
         "actions": [],
+        "filters": {},
     }
 
     n = now_berlin()
     today = n.strftime("%Y-%m-%d")
-    long_th = float(cfg.get("long_threshold_pct", 0.15))
+    long_th = float(cfg.get("long_threshold_pct", 0.35))
     futures = list(cfg.get("futures") or ["ES=F", "NQ=F"])
     universe = list(cfg.get("universe") or ["SPY", "QQQ"])
     fee = float(cfg.get("fee_per_trade", 1))
-    tp = float(cfg.get("take_profit_pct", 1.2))
-    sl = float(cfg.get("stop_loss_pct", 1.0))
-    deploy = float(cfg.get("cash_deploy_pct", 0.40))
+    tp = float(cfg.get("take_profit_pct", 1.5))
+    sl = float(cfg.get("stop_loss_pct", 0.9))
+    deploy = float(cfg.get("cash_deploy_pct", 0.90))
     max_pos = int(cfg.get("max_positions", 2))
+    signal_mode = (cfg.get("signal_mode") or "combo").lower()
+    strong_gap = float(cfg.get("strong_gap_pct", 0.50))
 
     do_signal = mode == "signal" or (mode == "auto" and in_window(cfg, "signal"))
     do_close = mode == "close" or (mode == "auto" and in_window(cfg, "force_close"))
     do_manage = mode in ("manage", "auto") and not do_signal
 
-    bias_pct, bias_details = futures_bias_pct(futures)
+    fut_pct, bias_details = futures_bias_pct(futures)
+    gap_pct = spy_gap_pct()
+    if signal_mode == "gap" and gap_pct is not None:
+        bias_pct = gap_pct
+    elif signal_mode == "combo" and gap_pct is not None:
+        bias_pct = 0.5 * fut_pct + 0.5 * gap_pct
+        bias_details["SPY_gap"] = round(gap_pct, 4)
+        bias_details["combo"] = round(bias_pct, 4)
+    else:
+        bias_pct = fut_pct
+
     status["bias_pct"] = round(bias_pct, 4)
     status["bias_details"] = bias_details
-    pf["last_bias"] = {"pct": round(bias_pct, 4), "details": bias_details, "at": status["updated_at"]}
+    pf["last_bias"] = {
+        "pct": round(bias_pct, 4),
+        "details": bias_details,
+        "at": status["updated_at"],
+        "mode": signal_mode,
+    }
+
+    # Filter
+    above_sma, spy_px, sma200 = market_above_sma200()
+    nr7 = is_nr7()
+    status["filters"] = {
+        "sma200_ok": above_sma,
+        "spy": spy_px,
+        "sma200": sma200,
+        "nr7": nr7,
+        "gap_pct": gap_pct,
+    }
 
     actions: List[str] = []
 
-    # --- Force close / Session-Ende ---
+    # --- Force close ---
     if do_close and pf.get("positions"):
         for ticker in list(pf["positions"].keys()):
             pos = pf["positions"][ticker]
@@ -177,18 +256,9 @@ def run(mode: str = "auto") -> dict:
             sh = float(pos["shares"])
             avg = float(pos["avg_cost"])
             proceeds = sh * px - fee
-            cost = sh * avg
-            pnl = proceeds - cost
+            pnl = proceeds - sh * avg
             pf["cash"] = float(pf["cash"]) + proceeds
-            locked = max(0.0, pnl) if cfg.get("lohn_on_take_profit") else 0.0
-            # Session-Close: nur echten Gewinn als Lohn wenn positiv
-            if pnl > 0:
-                pf["external_profit"] = float(pf.get("external_profit") or 0) + pnl
-                # Einstand bleibt im Cash (proceeds enthält alles); Lohn separat
-                # Korrektur: proceeds = voller Verkaufserlös → Cash hat Einstand+Gewinn.
-                # Lohn = Gewinn raus aus investierbarem Kreislauf:
-                pf["cash"] -= pnl
-                locked = pnl
+            locked = lock_profit(pf, pnl, cfg)
             pf["trades"].append(
                 {
                     "date": status["updated_at"],
@@ -197,17 +267,20 @@ def run(mode: str = "auto") -> dict:
                     "shares": sh,
                     "price": px,
                     "fee": fee,
-                    "reason": f"Session-Ende Force-Close · P&L {pnl:+.2f} €",
+                    "reason": f"Session-Ende · P&L {pnl:+.2f}€",
                     "locked_profit": round(locked, 2),
                 }
             )
-            actions.append(f"CLOSE {ticker} @ {px:.2f} € P&L {pnl:+.2f}")
+            actions.append(f"CLOSE {ticker} @ {px:.2f}€ P&L {pnl:+.2f}")
             del pf["positions"][ticker]
         pf["session_date"] = None
-        status["headline"] = "Session geschlossen · " + "; ".join(actions) if actions else "Keine Positionen"
+        status["headline"] = "Session zu · " + ("; ".join(actions) if actions else "leer")
 
-    # --- Manage TP/SL ---
+    # --- Manage TP/SL (Trendtag: kein frühes TP wenn konfiguriert) ---
     elif do_manage and pf.get("positions"):
+        trend_hold = bool(cfg.get("trend_day_hold_eod")) and any(
+            float(p.get("trend_day") or 0) for p in pf["positions"].values()
+        )
         for ticker in list(pf["positions"].keys()):
             pos = pf["positions"][ticker]
             px = eur_price(ticker)
@@ -219,19 +292,14 @@ def run(mode: str = "auto") -> dict:
                 continue
             pct = (px / avg - 1.0) * 100.0
             sh = float(pos["shares"])
-            hit_tp = pct >= tp
             hit_sl = pct <= -sl
+            hit_tp = pct >= tp and not (trend_hold and float(pos.get("trend_day") or 0))
             if hit_tp or hit_sl:
                 proceeds = sh * px - fee
-                cost = sh * avg
-                pnl = proceeds - cost
+                pnl = proceeds - sh * avg
                 pf["cash"] = float(pf["cash"]) + proceeds
-                locked = 0.0
-                reason = f"Take-Profit +{pct:.2f}%" if hit_tp else f"Stop −{abs(pct):.2f}%"
-                if hit_tp and pnl > 0 and cfg.get("lohn_on_take_profit"):
-                    pf["cash"] -= pnl
-                    pf["external_profit"] = float(pf.get("external_profit") or 0) + pnl
-                    locked = pnl
+                locked = lock_profit(pf, pnl, cfg) if hit_tp else 0.0
+                reason = f"TP +{pct:.2f}%" if hit_tp else f"SL {pct:.2f}%"
                 pf["trades"].append(
                     {
                         "date": status["updated_at"],
@@ -246,71 +314,86 @@ def run(mode: str = "auto") -> dict:
                 )
                 actions.append(f"SELL {ticker} {reason}")
                 del pf["positions"][ticker]
-        status["headline"] = (
-            f"Manage Bias {bias_pct:+.2f}% · " + ("; ".join(actions) if actions else "halten")
+        status["headline"] = f"Manage bias {bias_pct:+.2f}% · " + (
+            "; ".join(actions) if actions else ("Trendtag halten" if trend_hold else "halten")
         )
 
-    # --- Signal + Einstieg ---
+    # --- Signal ---
     elif do_signal:
-        # schon heute positioniert?
         if pf.get("session_date") == today and pf.get("positions"):
-            status["headline"] = f"Bereits Session {today} aktiv · Bias {bias_pct:+.2f}%"
-        elif bias_pct >= long_th:
-            cash = float(pf.get("cash") or 0)
-            budget = cash * deploy
-            per = budget / max(min(max_pos, len(universe)), 1)
-            opened = 0
-            for ticker in universe:
-                if opened >= max_pos:
-                    break
-                if ticker in pf.get("positions", {}):
-                    continue
-                px = eur_price(ticker)
-                if px is None or px <= 0 or per < px + fee:
-                    continue
-                shares = math.floor(per / px)
-                if shares < 1:
-                    continue
-                cost = shares * px + fee
-                if cost > cash:
-                    continue
-                pf["cash"] = cash - cost
-                cash = pf["cash"]
-                pf.setdefault("positions", {})[ticker] = {
-                    "ticker": ticker,
-                    "shares": float(shares),
-                    "avg_cost": px,
-                    "current_price": px,
-                    "opened_at": status["updated_at"],
-                    "session_date": today,
-                }
-                pf["trades"].append(
-                    {
-                        "date": status["updated_at"],
-                        "ticker": ticker,
-                        "action": "buy",
-                        "shares": shares,
-                        "price": px,
-                        "fee": fee,
-                        "reason": f"Session-Long Bias {bias_pct:+.2f}% ({bias_details})",
-                        "locked_profit": 0.0,
-                    }
-                )
-                actions.append(f"BUY {shares}× {ticker} @ {px:.2f} €")
-                opened += 1
-            pf["session_date"] = today if opened else pf.get("session_date")
-            status["headline"] = (
-                f"Long-Signal {bias_pct:+.2f}% · " + ("; ".join(actions) if actions else "kein Kauf möglich")
-            )
+            status["headline"] = f"Schon Session {today} · Bias {bias_pct:+.2f}%"
         else:
-            status["headline"] = (
-                f"Kein Long · Bias {bias_pct:+.2f}% (Schwelle +{long_th}%) · Cash"
-            )
-            actions.append("CASH")
+            reasons_block = []
+            if cfg.get("market_filter_sma200", True) and not above_sma:
+                reasons_block.append("SPY unter SMA200 (Minervini)")
+            if bias_pct < long_th:
+                reasons_block.append(f"Bias {bias_pct:+.2f}% < +{long_th}%")
+
+            if reasons_block:
+                status["headline"] = "Cash · " + " · ".join(reasons_block)
+                actions.append("CASH")
+            else:
+                # Raschke: großer Gap = eher Trendtag
+                is_trend = (gap_pct is not None and abs(gap_pct) >= strong_gap) or bias_pct >= strong_gap
+                # Crabel NR7: Bonus-Hinweis, blockt nicht
+                nr7_note = " NR7" if nr7 and cfg.get("prefer_nr7") else ""
+
+                cash = float(pf.get("cash") or 0)
+                budget = cash * deploy
+                per = budget / max(min(max_pos, len(universe)), 1)
+                opened = 0
+                for ticker in universe:
+                    if opened >= max_pos:
+                        break
+                    if ticker in pf.get("positions", {}):
+                        continue
+                    px = eur_price(ticker)
+                    if px is None or px <= 0 or per < px + fee:
+                        continue
+                    shares = math.floor(per / px)
+                    if shares < 1:
+                        continue
+                    cost = shares * px + fee
+                    if cost > cash:
+                        continue
+                    pf["cash"] = cash - cost
+                    cash = pf["cash"]
+                    pf.setdefault("positions", {})[ticker] = {
+                        "ticker": ticker,
+                        "shares": float(shares),
+                        "avg_cost": px,
+                        "current_price": px,
+                        "opened_at": status["updated_at"],
+                        "session_date": today,
+                        "trend_day": 1 if is_trend else 0,
+                    }
+                    pf["trades"].append(
+                        {
+                            "date": status["updated_at"],
+                            "ticker": ticker,
+                            "action": "buy",
+                            "shares": shares,
+                            "price": px,
+                            "fee": fee,
+                            "reason": (
+                                f"Long combo/bias {bias_pct:+.2f}%"
+                                f"{' Trendtag' if is_trend else ''}"
+                                f"{nr7_note} | {bias_details}"
+                            ),
+                            "locked_profit": 0.0,
+                        }
+                    )
+                    actions.append(f"BUY {shares}×{ticker} @ {px:.2f}€")
+                    opened += 1
+                pf["session_date"] = today if opened else pf.get("session_date")
+                status["headline"] = (
+                    f"Long {bias_pct:+.2f}%{' Trendtag' if is_trend else ''}{nr7_note} · "
+                    + ("; ".join(actions) if actions else "kein Kauf")
+                )
     else:
         status["headline"] = (
             f"Außerhalb Fenster · Bias {bias_pct:+.2f}% · "
-            f"Positionen: {list((pf.get('positions') or {}).keys())}"
+            f"SMA200={'OK' if above_sma else 'BLOCK'} · Pos {list((pf.get('positions') or {}).keys())}"
         )
 
     status["actions"] = actions
