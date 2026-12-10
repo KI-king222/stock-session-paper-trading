@@ -1,14 +1,25 @@
 {
-  "updated_at": "2026-12-10T07:00:33+01:00",
+  "updated_at": "2026-12-10T08:58:04+01:00",
   "ok": true,
-  "mode": "manage",
-  "headline": "Außerhalb Fenster · Bias -0.90% · Positionen: []",
-  "bias_pct": -0.8979,
+  "mode": "signal",
+  "headline": "Cash · SPY unter SMA200 (Minervini) · Bias -0.49% < +0.35%",
+  "bias_pct": -0.4884,
   "bias_details": {
-    "ES=F": -0.7124,
-    "NQ=F": -1.0833
+    "ES=F": -0.499,
+    "NQ=F": -0.8639,
+    "SPY_gap": -0.2954,
+    "combo": -0.4884
   },
-  "actions": [],
+  "actions": [
+    "CASH"
+  ],
+  "filters": {
+    "sma200_ok": false,
+    "spy": 724.75,
+    "sma200": 733.0555813598633,
+    "nr7": false,
+    "gap_pct": -0.2954352382398495
+  },
   "cash": 10000.0,
   "external_profit": 0.0,
   "positions": []
