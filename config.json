@@ -1,5 +1,5 @@
 {
-  "version": "4.1-trader-rules",
+  "version": "4.2-soft-sma",
   "starting_cash": 10000.0,
   "fee_per_trade": 1.0,
   "base_currency": "EUR",
@@ -14,6 +14,7 @@
 
   "signal_mode": "combo",
   "long_threshold_pct": 0.35,
+  "long_threshold_below_sma_pct": 0.55,
   "flat_band_pct": 0.35,
   "cash_deploy_pct": 0.90,
   "take_profit_pct": 1.5,
@@ -21,12 +22,13 @@
   "allow_short": false,
 
   "lohn_on_take_profit": true,
-  "lohn_fraction": 0.5,
+  "lohn_fraction": 0.25,
 
   "market_filter_sma200": true,
+  "market_filter_mode": "soft",
   "prefer_nr7": true,
   "strong_gap_pct": 0.50,
   "trend_day_hold_eod": true,
 
-  "notes": "Raschke: nur klare Tagesidee + Trendtage bis Close. Crabel: NR7 bevorzugen. Minervini: nur Long wenn SPY > SMA200. Backtest-beste: combo th0.35 tp1.5 sl0.9 dep0.9 lohn50%."
+  "notes": "V4.2: Soft-SMA (unter SMA200 nur bei Bias>=0.55%). Lohn 25%. Historisch beste Summe über Mischfenster."
 }
