@@ -1,4 +1,4 @@
-"""Version 4.1 – Session-Bias mit Trader-Regeln (Raschke / Crabel / Minervini)."""
+"""Version 4.2 – Session-Bias, soft SMA-Filter, Teil-Lohn."""
 from __future__ import annotations
 
 import json
@@ -77,13 +77,11 @@ def futures_bias_pct(tickers: List[str]) -> Tuple[float, Dict[str, float]]:
 
 
 def spy_gap_pct() -> Optional[float]:
-    """Overnight-Gap SPY in % (Open vs prior Close) – Proxy pre-open."""
     try:
         h = yf.Ticker("SPY").history(period="5d", interval="1d", auto_adjust=True)
         if h is None or len(h) < 2:
             return None
         prev_c = float(h["Close"].iloc[-2])
-        # Vor Open: letzter Close vs davor als Näherung; nach Open: heutiges Open
         o = float(h["Open"].iloc[-1])
         if prev_c <= 0:
             return None
@@ -94,11 +92,10 @@ def spy_gap_pct() -> Optional[float]:
 
 
 def market_above_sma200() -> Tuple[bool, Optional[float], Optional[float]]:
-    """Minervini-Filter: SPY über 200-Tage-SMA."""
     try:
         h = yf.Ticker("SPY").history(period="1y", interval="1d", auto_adjust=True)
         if h is None or len(h) < 200:
-            return True, None, None  # bei Datenmangel nicht blocken
+            return True, None, None
         closes = h["Close"].dropna()
         sma = float(closes.tail(200).mean())
         last = float(closes.iloc[-1])
@@ -109,7 +106,6 @@ def market_above_sma200() -> Tuple[bool, Optional[float], Optional[float]]:
 
 
 def is_nr7() -> bool:
-    """Crabel: Vortag engste Range der letzten 7 Tage → Expansion wahrscheinlicher."""
     try:
         h = yf.Ticker("SPY").history(period="15d", interval="1d", auto_adjust=True)
         if h is None or len(h) < 8:
@@ -117,7 +113,6 @@ def is_nr7() -> bool:
         rng = (h["High"] - h["Low"]).dropna()
         if len(rng) < 8:
             return False
-        # Vortag = vorletzter kompletter Tag
         prior = float(rng.iloc[-2])
         window = rng.iloc[-8:-1]
         return prior <= float(window.min()) + 1e-9
@@ -171,17 +166,30 @@ def default_portfolio(cfg: dict) -> dict:
 
 
 def lock_profit(pf: dict, pnl: float, cfg: dict) -> float:
-    """Teil-Lohn: nur fraction des Gewinns sperren."""
     if pnl <= 0:
         return 0.0
     if not cfg.get("lohn_on_take_profit", True):
         return 0.0
-    frac = float(cfg.get("lohn_fraction", 1.0))
-    frac = max(0.0, min(1.0, frac))
+    frac = max(0.0, min(1.0, float(cfg.get("lohn_fraction", 0.25))))
     locked = pnl * frac
     pf["cash"] = float(pf["cash"]) - locked
     pf["external_profit"] = float(pf.get("external_profit") or 0) + locked
     return locked
+
+
+def effective_threshold(cfg: dict, above_sma: bool) -> float:
+    """soft: unter SMA200 höhere Schwelle; hard: unter SMA block (via caller)."""
+    th_up = float(cfg.get("long_threshold_pct", 0.35))
+    th_dn = float(cfg.get("long_threshold_below_sma_pct", 0.55))
+    mode = (cfg.get("market_filter_mode") or "soft").lower()
+    if not cfg.get("market_filter_sma200", True):
+        return th_up
+    if mode == "hard":
+        return th_up  # block handled separately
+    if mode == "off":
+        return th_up
+    # soft
+    return th_up if above_sma else th_dn
 
 
 def run(mode: str = "auto") -> dict:
@@ -200,7 +208,6 @@ def run(mode: str = "auto") -> dict:
 
     n = now_berlin()
     today = n.strftime("%Y-%m-%d")
-    long_th = float(cfg.get("long_threshold_pct", 0.35))
     futures = list(cfg.get("futures") or ["ES=F", "NQ=F"])
     universe = list(cfg.get("universe") or ["SPY", "QQQ"])
     fee = float(cfg.get("fee_per_trade", 1))
@@ -210,6 +217,7 @@ def run(mode: str = "auto") -> dict:
     max_pos = int(cfg.get("max_positions", 2))
     signal_mode = (cfg.get("signal_mode") or "combo").lower()
     strong_gap = float(cfg.get("strong_gap_pct", 0.50))
+    filter_mode = (cfg.get("market_filter_mode") or "soft").lower()
 
     do_signal = mode == "signal" or (mode == "auto" and in_window(cfg, "signal"))
     do_close = mode == "close" or (mode == "auto" and in_window(cfg, "force_close"))
@@ -235,20 +243,21 @@ def run(mode: str = "auto") -> dict:
         "mode": signal_mode,
     }
 
-    # Filter
     above_sma, spy_px, sma200 = market_above_sma200()
     nr7 = is_nr7()
+    long_th = effective_threshold(cfg, above_sma)
     status["filters"] = {
         "sma200_ok": above_sma,
         "spy": spy_px,
         "sma200": sma200,
         "nr7": nr7,
         "gap_pct": gap_pct,
+        "filter_mode": filter_mode,
+        "effective_th": long_th,
     }
 
     actions: List[str] = []
 
-    # --- Force close ---
     if do_close and pf.get("positions"):
         for ticker in list(pf["positions"].keys()):
             pos = pf["positions"][ticker]
@@ -276,7 +285,6 @@ def run(mode: str = "auto") -> dict:
         pf["session_date"] = None
         status["headline"] = "Session zu · " + ("; ".join(actions) if actions else "leer")
 
-    # --- Manage TP/SL (Trendtag: kein frühes TP wenn konfiguriert) ---
     elif do_manage and pf.get("positions"):
         trend_hold = bool(cfg.get("trend_day_hold_eod")) and any(
             float(p.get("trend_day") or 0) for p in pf["positions"].values()
@@ -318,26 +326,28 @@ def run(mode: str = "auto") -> dict:
             "; ".join(actions) if actions else ("Trendtag halten" if trend_hold else "halten")
         )
 
-    # --- Signal ---
     elif do_signal:
         if pf.get("session_date") == today and pf.get("positions"):
             status["headline"] = f"Schon Session {today} · Bias {bias_pct:+.2f}%"
         else:
             reasons_block = []
-            if cfg.get("market_filter_sma200", True) and not above_sma:
-                reasons_block.append("SPY unter SMA200 (Minervini)")
+            # hard block only in hard mode
+            if (
+                cfg.get("market_filter_sma200", True)
+                and filter_mode == "hard"
+                and not above_sma
+            ):
+                reasons_block.append("SPY unter SMA200 (hard)")
             if bias_pct < long_th:
-                reasons_block.append(f"Bias {bias_pct:+.2f}% < +{long_th}%")
+                tag = "über SMA" if above_sma else "unter SMA→höhere Schwelle"
+                reasons_block.append(f"Bias {bias_pct:+.2f}% < +{long_th}% ({tag})")
 
             if reasons_block:
                 status["headline"] = "Cash · " + " · ".join(reasons_block)
                 actions.append("CASH")
             else:
-                # Raschke: großer Gap = eher Trendtag
                 is_trend = (gap_pct is not None and abs(gap_pct) >= strong_gap) or bias_pct >= strong_gap
-                # Crabel NR7: Bonus-Hinweis, blockt nicht
                 nr7_note = " NR7" if nr7 and cfg.get("prefer_nr7") else ""
-
                 cash = float(pf.get("cash") or 0)
                 budget = cash * deploy
                 per = budget / max(min(max_pos, len(universe)), 1)
@@ -376,7 +386,7 @@ def run(mode: str = "auto") -> dict:
                             "price": px,
                             "fee": fee,
                             "reason": (
-                                f"Long combo/bias {bias_pct:+.2f}%"
+                                f"Long {bias_pct:+.2f}% th={long_th}"
                                 f"{' Trendtag' if is_trend else ''}"
                                 f"{nr7_note} | {bias_details}"
                             ),
@@ -387,13 +397,14 @@ def run(mode: str = "auto") -> dict:
                     opened += 1
                 pf["session_date"] = today if opened else pf.get("session_date")
                 status["headline"] = (
-                    f"Long {bias_pct:+.2f}%{' Trendtag' if is_trend else ''}{nr7_note} · "
+                    f"Long {bias_pct:+.2f}% th={long_th}"
+                    f"{' Trendtag' if is_trend else ''}{nr7_note} · "
                     + ("; ".join(actions) if actions else "kein Kauf")
                 )
     else:
         status["headline"] = (
-            f"Außerhalb Fenster · Bias {bias_pct:+.2f}% · "
-            f"SMA200={'OK' if above_sma else 'BLOCK'} · Pos {list((pf.get('positions') or {}).keys())}"
+            f"Außerhalb Fenster · Bias {bias_pct:+.2f}% · th={long_th} · "
+            f"SMA={'OK' if above_sma else 'unter'} · Pos {list((pf.get('positions') or {}).keys())}"
         )
 
     status["actions"] = actions
