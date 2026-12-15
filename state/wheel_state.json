@@ -1,10 +1,52 @@
 {
   "starting_cash": 10000.0,
-  "cash": 10000.0,
-  "external_profit": 0.0,
-  "reserved": 0.0,
-  "wheels": {},
-  "trades": [],
-  "last_run": null,
+  "cash": 3432.4612091461654,
+  "external_profit": 58.773607761216454,
+  "reserved": 6626.312398615051,
+  "wheels": {
+    "SPY": {
+      "phase": "csp",
+      "shares": 7,
+      "strike": 669.53,
+      "expiry": "2027-01-14",
+      "reserved_eur": 4366.14,
+      "opened": "2026-12-15",
+      "last_premium_eur": 66.13
+    },
+    "QQQ": {
+      "phase": "csp",
+      "shares": 4,
+      "strike": 606.53,
+      "expiry": "2027-01-14",
+      "reserved_eur": 2260.17,
+      "opened": "2026-12-15",
+      "last_premium_eur": 51.41
+    }
+  },
+  "trades": [
+    {
+      "date": "2026-12-15T13:31:11+01:00",
+      "ticker": "SPY",
+      "action": "sell_csp",
+      "shares": 7,
+      "strike_usd": 669.53,
+      "premium_eur": 66.13,
+      "locked": 33.07,
+      "collateral_eur": 4366.14,
+      "expiry": "2027-01-14"
+    },
+    {
+      "date": "2026-12-15T13:31:11+01:00",
+      "ticker": "QQQ",
+      "action": "sell_csp",
+      "shares": 4,
+      "strike_usd": 606.53,
+      "premium_eur": 51.41,
+      "locked": 25.71,
+      "collateral_eur": 2260.17,
+      "expiry": "2027-01-14"
+    }
+  ],
+  "last_run": "2026-12-15T13:31:11+01:00",
   "last_lohn_month": null
 }
