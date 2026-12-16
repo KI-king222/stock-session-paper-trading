@@ -1,12 +1,12 @@
 {
-  "updated_at": "2026-12-16T08:34:29+01:00",
+  "updated_at": "2026-12-16T10:21:54+01:00",
   "ok": true,
   "mode": "manage",
   "headline": "Außerhalb Fenster · Bias +nan% · th=0.55 · SMA=unter · Pos []",
   "bias_pct": NaN,
   "bias_details": {
-    "ES=F": 1.4567,
-    "NQ=F": 2.0749,
+    "ES=F": 1.6452,
+    "NQ=F": 2.2234,
     "SPY_gap": NaN,
     "combo": NaN
   },
@@ -14,7 +14,7 @@
   "filters": {
     "sma200_ok": false,
     "spy": 697.4299926757812,
-    "sma200": 733.3246347045898,
+    "sma200": 733.3246343994141,
     "nr7": false,
     "gap_pct": NaN,
     "filter_mode": "soft",
