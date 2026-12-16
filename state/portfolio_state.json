@@ -8,14 +8,14 @@
   "trades": [],
   "session_date": null,
   "last_bias": {
-    "pct": NaN,
+    "pct": 1.5482,
     "details": {
-      "ES=F": 1.6452,
-      "NQ=F": 2.2234,
-      "SPY_gap": NaN,
-      "combo": NaN
+      "ES=F": 2.0583,
+      "NQ=F": 3.1672,
+      "SPY_gap": 0.4836,
+      "combo": 1.5482
     },
-    "at": "2026-12-16T10:21:54+01:00",
+    "at": "2026-12-16T23:12:01+01:00",
     "mode": "combo"
   }
 }
