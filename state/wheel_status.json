@@ -1,12 +1,9 @@
 {
-  "updated_at": "2026-12-15T13:31:11+01:00",
+  "updated_at": "2026-12-21T23:52:23+01:00",
   "ok": true,
   "mode": "auto",
-  "headline": "SELL CSP SPY x7 669.53$ ~66€; SELL CSP QQQ x4 606.53$ ~51€",
-  "actions": [
-    "SELL CSP SPY x7 669.53$ ~66€",
-    "SELL CSP QQQ x4 606.53$ ~51€"
-  ],
+  "headline": "Keine neuen Wheel-Aktionen",
+  "actions": [],
   "cash": 3432.46,
   "reserved": 6626.31,
   "external_profit": 58.77,
@@ -20,5 +17,5 @@
       "shares": 4
     }
   },
-  "fx_eur_per_usd": 0.9316
+  "fx_eur_per_usd": 0.9338
 }
