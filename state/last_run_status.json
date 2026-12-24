@@ -1,22 +1,22 @@
 {
-  "updated_at": "2026-12-24T01:57:25+01:00",
+  "updated_at": "2026-12-24T20:58:36+01:00",
   "ok": true,
   "mode": "manage",
-  "headline": "Außerhalb Fenster · Bias +0.46% · th=0.35 · SMA=OK · Pos []",
-  "bias_pct": 0.4558,
+  "headline": "Außerhalb Fenster · Bias +0.44% · th=0.35 · SMA=OK · Pos []",
+  "bias_pct": 0.4411,
   "bias_details": {
-    "ES=F": 0.8092,
-    "NQ=F": 1.066,
-    "SPY_gap": -0.0261,
-    "combo": 0.4558
+    "ES=F": 0.7089,
+    "NQ=F": 0.4619,
+    "SPY_gap": 0.2968,
+    "combo": 0.4411
   },
   "actions": [],
   "filters": {
     "sma200_ok": true,
-    "spy": 734.4400024414062,
-    "sma200": 732.493060913086,
-    "nr7": true,
-    "gap_pct": -0.02607416470747914,
+    "spy": 740.22998046875,
+    "sma200": 732.8496743774414,
+    "nr7": false,
+    "gap_pct": 0.29682379343916043,
     "filter_mode": "soft",
     "effective_th": 0.35
   },
