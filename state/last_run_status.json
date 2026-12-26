@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-25T22:00:11+01:00",
+  "updated_at": "2026-12-26T01:41:13+01:00",
   "ok": true,
   "mode": "manage",
   "headline": "Außerhalb Fenster · Bias +0.44% · th=0.35 · SMA=OK · Pos []",
@@ -14,7 +14,7 @@
   "filters": {
     "sma200_ok": true,
     "spy": 740.22998046875,
-    "sma200": 732.8496752929688,
+    "sma200": 732.8496755981446,
     "nr7": false,
     "gap_pct": 0.29682379343916043,
     "filter_mode": "soft",
