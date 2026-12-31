@@ -1,22 +1,22 @@
 {
-  "updated_at": "2026-12-30T22:44:04+01:00",
+  "updated_at": "2026-12-31T02:23:21+01:00",
   "ok": true,
   "mode": "manage",
-  "headline": "Außerhalb Fenster · Bias +0.01% · th=0.55 · SMA=unter · Pos []",
-  "bias_pct": 0.0102,
+  "headline": "Außerhalb Fenster · Bias +nan% · th=0.35 · SMA=OK · Pos []",
+  "bias_pct": NaN,
   "bias_details": {
-    "SPY_gap": 0.0204,
-    "combo": 0.0102
+    "SPY_gap": NaN,
+    "combo": NaN
   },
   "actions": [],
   "filters": {
-    "sma200_ok": false,
-    "spy": 729.6099853515625,
-    "sma200": 733.9946789550781,
-    "nr7": true,
-    "gap_pct": 0.02036798659841299,
+    "sma200_ok": true,
+    "spy": 736.27001953125,
+    "sma200": 733.6550665283203,
+    "nr7": false,
+    "gap_pct": NaN,
     "filter_mode": "soft",
-    "effective_th": 0.55
+    "effective_th": 0.35
   },
   "cash": 10000.0,
   "external_profit": 0.0,
