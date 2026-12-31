@@ -8,12 +8,12 @@
   "trades": [],
   "session_date": null,
   "last_bias": {
-    "pct": NaN,
+    "pct": -0.0898,
     "details": {
-      "SPY_gap": NaN,
-      "combo": NaN
+      "SPY_gap": -0.1795,
+      "combo": -0.0898
     },
-    "at": "2026-12-31T02:23:21+01:00",
+    "at": "2026-12-31T21:55:17+01:00",
     "mode": "combo"
   }
 }
